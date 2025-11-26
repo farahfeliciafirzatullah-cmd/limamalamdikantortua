@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lima Malam di Kantor Tua</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Creepster&family=Press+Start+2P&display=swap');
+        
+        body {
+            margin: 0;
+            overflow: hidden;
+            touch-action: none;
+            font-family: 'Press Start 2P', monospace;
+            background-color: #111;
+        }
+        canvas {
+            display: block;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            color: #FFD700; /* Warna retro/kuning keemasan */
+            text-shadow: 0 0 5px #ff0000, 0 0 10px #ff0000;
+        }
+        .interactive-btn {
+            pointer-events: auto;
+            font-family: sans-serif;
+            text-shadow: none;
+        }
+        .btn-light {
+            font-family: 'Press Start 2P', monospace;
+            transition: background-color 0.1s;
+        }
+        .btn-light:active {
+            filter: brightness(1.5);
+        }
+        .jumpscare-text {
+            animation: flicker 0.1s infinite alternate;
+        }
+        @keyframes flicker {
+            0% { opacity: 1; }
+            50% { opacity: 0.8; }
+            100% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- UI Overlay -->
+    <div id="ui-layer" class="p-4">
+        <!-- Header: Score, Level, and Power -->
+        <div class="flex justify-center items-start w-full max-w-2xl mx-auto drop-shadow-lg space-x-4">
+            <div class="bg-gray-900 bg-opacity-90 px-3 py-1 rounded-md border-2 border-red-800">
+                <p class="text-xs text-red-400 uppercase tracking-widest">Level (Malam)</p>
+                <p id="levelDisplay" class="text-xl font-bold text-red-500 text-center">1</p>
+            </div>
+            <div class="bg-gray-900 bg-opacity-90 px-3 py-1 rounded-md border-2 border-red-800">
+                <p class="text-xs text-red-400 uppercase tracking-widest">Skor (Bertahan)</p>
+                <p id="scoreDisplay" class="text-xl font-bold text-yellow-400 text-center">0</p>
+            </div>
+            
+        </div>
+        
+        <!-- Power Bar -->
+        <div class="w-full max-w-lg mx-auto mt-4">
+            <p class="text-xs text-red-400 mb-1 text-center">Daya Tersisa: <span id="powerPercent">100%</span></p>
+            <div class="h-4 bg-gray-700 rounded-full border border-red-900">
+                <div id="powerBar" class="h-4 rounded-full transition-all duration-300" style="width: 100%; background-color: #059669;"></div>
+            </div>
+        </div>
+
+        <!-- Start / Game Over Screen -->
+        <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-black interactive-btn z-50">
+            <h1 class="text-4xl md:text-6xl font-extrabold text-red-600 mb-4 text-center jumpscare-text">
+                5 MALAM DI KANTOR
+            </h1>
+            <p class="text-red-400 mb-8 text-center px-4 font-sans text-lg">
+                Pertahankan diri dari serangan makhluk (👹/🤡) dari Kiri & Kanan.<br>
+                Gunakan tombol lampu untuk mengusir mereka, tapi AWAS: Daya terbatas!
+            </p>
+            <button id="startBtn" class="px-8 py-3 bg-red-700 text-white rounded-lg font-bold text-xl shadow-xl transform transition hover:scale-105 active:scale-95 border-b-4 border-red-900">
+                MULAI SHIFT MALAM
+            </button>
+        </div>
+
+        <div id="gameOverScreen" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-95 interactive-btn z-50">
+            <h2 class="text-5xl font-bold text-red-600 mb-4 jumpscare-text">JUMPSCARE!</h2>
+            <p class="text-xl text-gray-400 font-sans mb-6">Bertahan hingga Malam: <span id="finalLevel" class="font-bold text-red-300">1</span></p>
+            <p class="text-xl text-gray-400 font-sans mb-6">Skor Akhir: <span id="finalScore" class="font-bold text-red-300">0</span></p>
+            <button id="restartBtn" class="px-8 py-3 bg-red-700 text-white rounded-lg font-bold text-xl shadow-xl transform transition hover:scale-105 active:scale-95">
+                COBA LAGI
+            </button>
+        </div>
+        
+        <!-- Bottom Controls (Mobile/Desktop) -->
+        <div class="flex justify-between w-full p-4 mb-4">
+            <button id="leftLightBtn" class="btn-light w-1/3 py-3 md:py-6 bg-red-900 text-white rounded-xl shadow-lg border-b-4 border-red-950 interactive-btn text-lg" 
+                    data-side="left">LAMPU KIRI</button>
+            <div class="w-1/4 flex items-center justify-center">
+                <p class="text-lg text-red-500 hidden md:block">MONITOR</p>
+                <p class="text-lg text-red-500 block md:hidden">KONTROL</p>
+            </div>
+            <button id="rightLightBtn" class="btn-light w-1/3 py-3 md:py-6 bg-red-900 text-white rounded-xl shadow-lg border-b-4 border-red-950 interactive-btn text-lg" 
+                    data-side="right">LAMPU KANAN</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+<script>
+    // Konfigurasi Game
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Elemen UI
+    const startScreen = document.getElementById('startScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const scoreDisplay = document.getElementById('scoreDisplay');
+    const levelDisplay = document.getElementById('levelDisplay');
+    const powerBar = document.getElementById('powerBar');
+    const powerPercent = document.getElementById('powerPercent');
+    const finalScoreDisplay = document.getElementById('finalScore');
+    const finalLevelDisplay = document.getElementById('finalLevel');
+    const startBtn = document.getElementById('startBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const leftLightBtn = document.getElementById('leftLightBtn');
+    const rightLightBtn = document.getElementById('rightLightBtn');
+
+    // Variabel State
+    let gameRunning = false;
+    let score = 0;
+    let level = 1;
+    let animationId;
+    let powerLevel = 100;
+    let powerDrainRate = 0.05; // Base drain per frame
+    let powerActiveDrain = 0.5; // Drain when light is on
+    let nightTime = 0; // Time survived in current night
+    
+    // Monster State
+    let monsters = {
+        left: { emoji: "👹", distance: 100, repelled: false, speed: 0.2 },
+        right: { emoji: "🤡", distance: 100, repelled: false, speed: 0.2 }
+    };
+    
+    let lightStatus = { left: false, right: false };
+    
+    // Ukuran Layar
+    let cw = window.innerWidth;
+    let ch = window.innerHeight;
+    canvas.width = cw;
+    canvas.height = ch;
+
+    // --- Event Listeners ---
+
+    window.addEventListener('resize', () => {
+        cw = window.innerWidth;
+        ch = window.innerHeight;
+        canvas.width = cw;
+        canvas.height = ch;
+    });
+
+    // Button Logic
+    startBtn.addEventListener('click', startGame);
+    restartBtn.addEventListener('click', resetGame);
+
+    // Light Button Handlers (Mouse Down / Touch Start)
+    const toggleLight = (side, state) => {
+        if (!gameRunning) return;
+        lightStatus[side] = state;
+        const btn = side === 'left' ? leftLightBtn : rightLightBtn;
+        btn.style.backgroundColor = state ? '#FFD700' : '#8B0000'; // Kuning saat aktif, Merah Gelap saat mati
+        btn.style.color = state ? '#000' : '#FFF';
+    };
+
+    // Desktop
+    leftLightBtn.addEventListener('mousedown', () => toggleLight('left', true));
+    leftLightBtn.addEventListener('mouseup', () => toggleLight('left', false));
+    rightLightBtn.addEventListener('mousedown', () => toggleLight('right', true));
+    rightLightBtn.addEventListener('mouseup', () => toggleLight('right', false));
+    
+    // Mobile (Touch)
+    leftLightBtn.addEventListener('touchstart', (e) => { toggleLight('left', true); e.preventDefault(); });
+    leftLightBtn.addEventListener('touchend', (e) => { toggleLight('left', false); e.preventDefault(); });
+    rightLightBtn.addEventListener('touchstart', (e) => { toggleLight('right', true); e.preventDefault(); });
+    rightLightBtn.addEventListener('touchend', (e) => { toggleLight('right', false); e.preventDefault(); });
+
+    // Global listener for touch release outside buttons (to handle swipes/misses)
+    document.addEventListener('touchend', () => {
+        if (gameRunning && (lightStatus.left || lightStatus.right)) {
+            toggleLight('left', false);
+            toggleLight('right', false);
+        }
+    });
+
+    // --- Game Logic ---
+    
+    function startNewNight() {
+        // Logika Peningkatan Kesulitan (Level)
+        levelDisplay.innerText = level;
+        
+        // 1. Daya terkuras lebih cepat
+        powerDrainRate = 0.05 + (level - 1) * 0.07;
+        powerActiveDrain = 0.5 + (level - 1) * 0.3;
+        
+        // 2. Kecepatan monster bertambah
+        monsters.left.speed = 0.2 + (level - 1) * 0.05;
+        monsters.right.speed = 0.2 + (level - 1) * 0.05;
+
+        // 3. Jarak awal monster (lebih dekat di level tinggi)
+        const startingDistance = 100 - (level - 1) * 10;
+        monsters.left.distance = Math.max(50, startingDistance);
+        monsters.right.distance = Math.max(50, startingDistance);
+
+        monsters.left.repelled = false;
+        monsters.right.repelled = false;
+        nightTime = 0;
+        
+        // Visual feedback level up
+        levelDisplay.parentElement.classList.add('bg-red-700', 'animate-pulse');
+        setTimeout(() => levelDisplay.parentElement.classList.remove('bg-red-700', 'animate-pulse'), 1000);
+    }
+
+    function update() {
+        if (!gameRunning) return;
+        
+        // 1. Konsumsi Daya
+        let currentDrain = powerDrainRate;
+        if (lightStatus.left) currentDrain += powerActiveDrain;
+        if (lightStatus.right) currentDrain += powerActiveDrain;
+
+        powerLevel -= currentDrain;
+        powerLevel = Math.max(0, powerLevel);
+
+        // Update UI Daya
+        const powerPercentage = Math.floor(powerLevel);
+        powerPercent.innerText = `${powerPercentage}%`;
+        powerBar.style.width = `${powerLevel}%`;
+        
+        // Ganti warna bar daya
+        if (powerLevel > 50) powerBar.style.backgroundColor = '#059669'; // Hijau
+        else if (powerLevel > 20) powerBar.style.backgroundColor = '#FBBF24'; // Kuning
+        else powerBar.style.backgroundColor = '#DC2626'; // Merah
+
+        if (powerLevel <= 0) {
+            gameOver("DAYA HABIS! MAKLUK MENYERBU!");
+            return;
+        }
+        
+        // 2. Gerakan Monster
+        
+        // Kiri
+        if (!monsters.left.repelled) {
+            monsters.left.distance -= monsters.left.speed;
+        } else {
+            // Jika berhasil diusir, monster menjauh
+            monsters.left.distance += monsters.left.speed * 2;
+            if (monsters.left.distance >= 100) monsters.left.repelled = false;
+        }
+
+        // Kanan
+        if (!monsters.right.repelled) {
+            monsters.right.distance -= monsters.right.speed;
+        } else {
+            monsters.right.distance += monsters.right.speed * 2;
+            if (monsters.right.distance >= 100) monsters.right.repelled = false;
+        }
+
+        // 3. Interaksi Lampu
+        
+        // Lampu Kiri
+        if (lightStatus.left && monsters.left.distance < 70) {
+            monsters.left.repelled = true; // Langsung usir
+        }
+
+        // Lampu Kanan
+        if (lightStatus.right && monsters.right.distance < 70) {
+            monsters.right.repelled = true; // Langsung usir
+        }
+
+
+        // 4. Deteksi Kematian (Jumpscare)
+        if (monsters.left.distance <= 0 || monsters.right.distance <= 0) {
+            gameOver("MAKLUK MENCAPAI PINTU!");
+            return;
+        }
+        
+        // 5. Waktu & Skor
+        nightTime++;
+        score++;
+        scoreDisplay.innerText = Math.floor(score);
+        
+        // 6. Selesaikan Malam (Tujuan: Bertahan 60 detik)
+        if (nightTime > 60 * 60) { // 60 detik * 60 frame per detik
+            level++;
+            // Cek apakah Malam 5 sudah selesai
+            if (level > 5) {
+                gameOver("SELAMAT! ANDA BERTAHAN HINGGA PAGI!", true);
+                return;
+            }
+            // Mulai Malam Baru
+            startNewNight();
+        }
+    }
+
+    function draw() {
+        // Latar Belakang Kamar Kantor Gelap
+        ctx.fillStyle = '#0a0a0a';
+        ctx.fillRect(0, 0, cw, ch);
+        
+        const centerX = cw / 2;
+        const centerY = ch / 2;
+        
+        // Garis Batas Pintu (Simulator)
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(centerX - 100, ch);
+        ctx.lineTo(centerX - 100, centerY - 50);
+        ctx.lineTo(centerX + 100, centerY - 50);
+        ctx.lineTo(centerX + 100, ch);
+        ctx.stroke();
+
+
+        // Fungsi untuk menggambar musuh
+        const drawMonster = (monster, side) => {
+            // Konversi Jarak (100 = jauh, 0 = dekat/jumpscare)
+            const normalizedDistance = monster.distance / 100; // 0.0 sampai 1.0
+            
+            // Posisi Y: Lebih rendah (dekat ke pemain) saat jarak berkurang
+            const monY = centerY + (ch - centerY) * normalizedDistance - 50;
+            
+            // Ukuran: Lebih besar saat jarak berkurang
+            const monSize = 50 + (1 - normalizedDistance) * 70;
+            
+            // Posisi X: Di pintu Kiri atau Kanan
+            let monX;
+            if (side === 'left') {
+                monX = centerX - 150 - monSize / 2;
+            } else {
+                monX = centerX + 150 - monSize / 2;
+            }
+            
+            // Efek Cahaya Lampu
+            const isLightOn = lightStatus[side];
+            if (isLightOn) {
+                ctx.fillStyle = 'rgba(255, 255, 100, 0.2)';
+                ctx.fillRect(side === 'left' ? 0 : centerX, 0, centerX, ch);
+            }
+
+            // Hanya tampilkan jika monster dekat atau lampu menyala
+            const isVisible = isLightOn || (normalizedDistance < 0.5); 
+
+            if (isVisible) {
+                // Efek flicker jika monster sangat dekat dan lampu mati
+                if (!isLightOn && normalizedDistance < 0.3 && Math.random() < 0.2) return; 
+
+                ctx.font = `${monSize}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillStyle = isLightOn ? '#FFD700' : '#DC2626'; // Warna monster
+                ctx.fillText(monster.emoji, monX + monSize/2, monY + monSize/2);
+            }
+
+            // Indikator Jarak (Bar di samping)
+            ctx.fillStyle = '#1e1e1e';
+            ctx.fillRect(side === 'left' ? 10 : cw - 30, 10, 20, ch - 20);
+            
+            const barHeight = (1 - normalizedDistance) * (ch - 20);
+            const barColor = normalizedDistance < 0.3 ? '#DC2626' : '#FBBF24';
+            ctx.fillStyle = barColor;
+            ctx.fillRect(side === 'left' ? 10 : cw - 30, ch - 10 - barHeight, 20, barHeight);
+        };
+
+        drawMonster(monsters.left, 'left');
+        drawMonster(monsters.right, 'right');
+        
+        // Tengah: Monitor / Pemain
+        ctx.fillStyle = '#333';
+        ctx.fillRect(centerX - 50, ch - 80, 100, 70);
+        ctx.fillStyle = '#FFF';
+        ctx.font = '20px Arial';
+        ctx.fillText("YOU", centerX, ch - 35);
+        
+        // Teks Waktu Malam
+        ctx.fillStyle = '#FFD700';
+        ctx.font = '16px "Press Start 2P"';
+        const secondsSurvived = Math.floor(nightTime / 60);
+        ctx.fillText(`Waktu: ${secondsSurvived}s`, centerX, 50);
+    }
+
+    function gameLoop() {
+        if(gameRunning) {
+            update();
+            draw();
+            animationId = requestAnimationFrame(gameLoop);
+        }
+    }
+
+    function startGame() {
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        resetVariables();
+        gameRunning = true;
+        gameLoop();
+    }
+
+    function resetGame() {
+        gameOverScreen.classList.add('hidden');
+        level = 1; // Pastikan level direset untuk game baru
+        powerLevel = 100; // Reset power
+        score = 0; // Reset score
+        startNewNight();
+        startGame();
+    }
+
+    function resetVariables() {
+        powerLevel = 100;
+        level = 1;
+        score = 0;
+        lightStatus = { left: false, right: false };
+        startNewNight();
+        scoreDisplay.innerText = "0";
+        levelDisplay.innerText = "1";
+    }
+
+    function gameOver(message, win = false) {
+        gameRunning = false;
+        cancelAnimationFrame(animationId);
+        
+        if (win) {
+             document.getElementById('gameOverScreen').classList.add('bg-green-900', 'bg-opacity-95');
+             document.getElementById('gameOverScreen').classList.remove('bg-black', 'bg-opacity-95');
+             document.getElementById('finalLevel').parentElement.classList.add('hidden');
+             document.getElementById('gameOverScreen').querySelector('h2').innerText = message;
+        } else {
+             document.getElementById('gameOverScreen').classList.remove('bg-green-900', 'bg-opacity-95');
+             document.getElementById('gameOverScreen').classList.add('bg-black', 'bg-opacity-95');
+             document.getElementById('finalLevel').parentElement.classList.remove('hidden');
+             document.getElementById('gameOverScreen').querySelector('h2').innerText = message;
+        }
+
+        finalScoreDisplay.innerText = Math.floor(score);
+        finalLevelDisplay.innerText = level;
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    // Init draw
+    resetVariables();
+    draw();
+
+</script>
+</body>
+</html>
